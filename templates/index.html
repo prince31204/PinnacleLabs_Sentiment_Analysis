@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Customer Feedback Sentiment Dashboard</title>
+  <!-- Chart.js for charts -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .container { max-width: 1100px; margin: 0 auto; padding: 2rem 1.5rem; }
+    h1 {
+      font-size: 2.4rem; font-weight: 700;
+      background: linear-gradient(to right, #60a5fa, #a78bfa);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      margin-bottom: 0.2rem;
+    }
+    .subtitle { color: #94a3b8; margin-bottom: 2rem; font-size: 1.1rem; }
+    .tabs {
+      display: flex; gap: 0.5rem; margin-bottom: 1.5rem;
+      border-bottom: 2px solid #334155; padding-bottom: 0.5rem;
+    }
+    .tab-btn {
+      padding: 0.6rem 1.5rem; background: transparent;
+      border: none; color: #94a3b8; font-size: 1rem; font-weight: 600;
+      cursor: pointer; border-radius: 8px 8px 0 0;
+      transition: all 0.2s;
+    }
+    .tab-btn.active { color: white; background: #1e293b; border-bottom: 3px solid #60a5fa; }
+    .tab-content { display: none; }
+    .tab-content.active { display: block; }
+    .card {
+      background: rgba(255,255,255,0.05); backdrop-filter: blur(12px);
+      border: 1px solid #334155; border-radius: 16px; padding: 1.5rem;
+      margin-bottom: 1.5rem;
+    }
+    textarea, input[type="text"] {
+      width: 100%; padding: 1rem; border-radius: 10px;
+      border: 1px solid #475569; background: #0f172a;
+      color: white; font-size: 1rem; resize: vertical; margin-bottom: 1rem;
+    }
+    .btn {
+      padding: 0.7rem 1.8rem; background: #3b82f6; color: white;
+      border: none; border-radius: 10px; font-weight: 600; cursor: pointer;
+      transition: 0.2s; display: inline-flex; align-items: center; gap: 0.5rem;
+    }
+    .btn:hover { background: #2563eb; transform: translateY(-1px); }
+    .btn-outline {
+      background: transparent; border: 2px solid #3b82f6; color: #3b82f6;
+    }
+    .btn-outline:hover { background: #3b82f622; }
+    .result-box {
+      background: #0f172a; border-radius: 12px; padding: 1.2rem;
+      margin-top: 1rem; border-left: 4px solid #3b82f6;
+    }
+    .sentiment-badge {
+      display: inline-block; padding: 0.2rem 1rem; border-radius: 20px;
+      font-weight: 700; font-size: 0.9rem;
+    }
+    .positive { background: #16a34a22; color: #4ade80; border: 1px solid #4ade80; }
+    .negative { background: #dc262622; color: #f87171; border: 1px solid #f87171; }
+    .neutral  { background: #ca8a0422; color: #facc15; border: 1px solid #facc15; }
+    .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 1rem; margin: 1.5rem 0; }
+    .stat-card {
+      background: #1e293b; border-radius: 12px; padding: 1rem;
+      text-align: center; border: 1px solid #334155;
+    }
+    .stat-value { font-size: 2rem; font-weight: 700; }
+    .stat-label { color: #94a3b8; font-size: 0.9rem; }
+    .chart-container { max-width: 400px; margin: 0 auto; }
+    .file-upload { margin-bottom: 1rem; }
+    .progress { color: #94a3b8; font-style: italic; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>📊 SentimentLens</h1>
+  <p class="subtitle">Transform customer feedback into actionable business insights</p>
+
+  <!-- Tab navigation -->
+  <div class="tabs">
+    <button class="tab-btn active" onclick="switchTab('single')">✍️ Single Text</button>
+    <button class="tab-btn" onclick="switchTab('bulk')">📁 Bulk CSV</button>
+  </div>
+
+  <!-- Single Text Analysis Tab -->
+  <div id="single-tab" class="tab-content active">
+    <div class="card">
+      <h2 style="margin-bottom:1rem;">Analyze a Feedback Text</h2>
+      <textarea id="inputText" rows="4" placeholder="Paste a customer review, comment, or feedback here..."></textarea>
+      <button class="btn" onclick="analyzeSingle()">🔍 Analyze Sentiment</button>
+      <div id="singleResult" style="margin-top:1.5rem;"></div>
+    </div>
+  </div>
+
+  <!-- Bulk CSV Tab -->
+  <div id="bulk-tab" class="tab-content">
+    <div class="card">
+      <h2 style="margin-bottom:1rem;">Bulk Feedback Analysis</h2>
+      <p style="color:#94a3b8; margin-bottom:1rem;">Upload a CSV file containing customer feedback. The tool automatically detects the text column, adds sentiment scores, and provides a downloadable report.</p>
+      <div class="file-upload">
+        <input type="file" id="csvFile" accept=".csv" class="btn-outline" style="padding:0.5rem;">
+      </div>
+      <button class="btn" onclick="uploadCSV()">📤 Process File</button>
+      <div id="bulkResult" style="margin-top:1.5rem;"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  // Tab switching
+  function switchTab(tab) {
+    document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+    document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
+    document.getElementById(tab + '-tab').classList.add('active');
+    event.target.classList.add('active');
+  }
+
+  // Single text analysis
+  async function analyzeSingle() {
+    const text = document.getElementById('inputText').value.trim();
+    if (!text) return alert('Please enter some text.');
+
+    const res = await fetch('/analyze_text', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({text})
+    });
+    const data = await res.json();
+    if (data.error) {
+      document.getElementById('singleResult').innerHTML = `<div class="result-box" style="border-left-color:#f87171;">${data.error}</div>`;
+      return;
+    }
+
+    const badgeClass = data.sentiment === 'Positive' ? 'positive' : (data.sentiment === 'Negative' ? 'negative' : 'neutral');
+    document.getElementById('singleResult').innerHTML = `
+      <div class="result-box">
+        <div style="display:flex; justify-content:space-between; align-items:center;">
+          <strong>Result</strong>
+          <span class="sentiment-badge ${badgeClass}">${data.sentiment}</span>
+        </div>
+        <p style="margin-top:0.8rem; color:#cbd5e1;">"${data.text}"</p>
+        <div class="stats-grid" style="margin:1rem 0 0 0;">
+          <div class="stat-card">
+            <div class="stat-value">${(data.compound * 100).toFixed(1)}%</div>
+            <div class="stat-label">Compound Score</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${(data.positive * 100).toFixed(0)}%</div>
+            <div class="stat-label">Positive</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${(data.neutral * 100).toFixed(0)}%</div>
+            <div class="stat-label">Neutral</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value">${(data.negative * 100).toFixed(0)}%</div>
+            <div class="stat-label">Negative</div>
+          </div>
+        </div>
+      </div>`;
+  }
+
+  // CSV upload and processing
+  async function uploadCSV() {
+    const fileInput = document.getElementById('csvFile');
+    const file = fileInput.files[0];
+    if (!file) return alert('Please choose a CSV file.');
+
+    const formData = new FormData();
+    formData.append('file', file);
+
+    const bulkDiv = document.getElementById('bulkResult');
+    bulkDiv.innerHTML = '<p class="progress">Processing... this may take a moment.</p>';
+
+    const res = await fetch('/upload_csv', { method: 'POST', body: formData });
+    const data = await res.json();
+
+    if (data.error) {
+      bulkDiv.innerHTML = `<div class="result-box" style="border-left-color:#f87171;">${data.error}</div>`;
+      return;
+    }
+
+    const stats = data.stats;
+    bulkDiv.innerHTML = `
+      <div class="result-box">
+        <h3>📈 Analysis Complete – ${stats.total} reviews processed</h3>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <div class="stat-value" style="color:#4ade80;">${stats.positive}</div>
+            <div class="stat-label">Positive (${stats.percent_positive}%)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color:#facc15;">${stats.neutral}</div>
+            <div class="stat-label">Neutral (${stats.percent_neutral}%)</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-value" style="color:#f87171;">${stats.negative}</div>
+            <div class="stat-label">Negative (${stats.percent_negative}%)</div>
+          </div>
+        </div>
+        <div class="chart-container">
+          <canvas id="sentimentChart"></canvas>
+        </div>
+        <div style="margin-top:1.5rem;">
+          <a href="${data.download_url}" class="btn btn-outline" download>⬇️ Download Enriched CSV</a>
+        </div>
+      </div>`;
+
+    // Render chart
+    const ctx = document.getElementById('sentimentChart').getContext('2d');
+    new Chart(ctx, {
+      type: 'doughnut',
+      data: {
+        labels: ['Positive', 'Neutral', 'Negative'],
+        datasets: [{
+          data: [stats.positive, stats.neutral, stats.negative],
+          backgroundColor: ['#4ade80', '#facc15', '#f87171'],
+          borderColor: '#0f172a',
+          borderWidth: 3
+        }]
+      },
+      options: {
+        responsive: true,
+        plugins: {
+          legend: { position: 'bottom', labels: { color: '#cbd5e1' } }
+        }
+      }
+    });
+  }
+</script>
+</body>
+</html>
